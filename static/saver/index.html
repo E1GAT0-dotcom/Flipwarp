@@ -126,7 +126,7 @@
   <main class="modal">
     <h1 class="modal-header">Save Project</h1>
     <div class="modal-body">
-      <p>Paste a project copied with File &gt; Save to your computer in FlipWarp.</p>
+      <p>Paste a project or file copied in FlipWarp (File &gt; Save to your computer, or an export).</p>
       <div class="actions">
         <span>or press Ctrl+V</span>
         <button type="button" class="button" id="paste">Paste</button>
@@ -180,15 +180,19 @@
       text = (text || '').trim();
       let name = 'Project.sb3';
       let base64 = text;
-      const header = text.match(/^FLIPWARP-SB3 ([^\r\n]*)\r?\n/);
+      // A project ("FLIPWARP-SB3"), or any other file FlipWarp made
+      // ("FLIPWARP-FILE": Export as code's .zip, a sprite, a costume...).
+      const header = text.match(/^FLIPWARP-(SB3|FILE) ([^\r\n]*)\r?\n/);
+      const isProject = !header || header[1] === 'SB3';
       if (header) {
-        name = header[1].trim() || name;
+        name = header[2].trim() || name;
         base64 = text.slice(header[0].length);
       } else if (text.startsWith('data:')) {
         base64 = text.slice(text.indexOf(',') + 1);
       }
       base64 = base64.replace(/\s+/g, '');
-      if (!/\.sb3$/i.test(name)) name += '.sb3';
+      if (isProject && !/\.sb3$/i.test(name)) name += '.sb3';
+      name = name.replace(/[\\/:*?"<>|]/g, '_');
 
       let bytes;
       try {
@@ -196,14 +200,16 @@
       } catch (e) {
         bytes = null;
       }
-      // Every .sb3 is a zip file, and zip files start with "PK".
-      if (!text || !bytes || bytes.length < 4 || bytes[0] !== 0x50 || bytes[1] !== 0x4b) {
-        show(false, 'That isn\'t a copied FlipWarp project.');
+      // Every .sb3 (and .zip, .sprite3) is a zip file, and zip files start with "PK".
+      const isZip = bytes && bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b;
+      const needsZip = isProject || /\.(zip|sprite3)$/i.test(name);
+      if (!text || !bytes || !bytes.length || (needsZip && !isZip)) {
+        show(false, 'That isn\'t something copied from FlipWarp.');
         return;
       }
 
       if (lastUrl) URL.revokeObjectURL(lastUrl);
-      lastUrl = URL.createObjectURL(new Blob([bytes], {type: 'application/x.scratch.sb3'}));
+      lastUrl = URL.createObjectURL(new Blob([bytes], {type: isProject ? 'application/x.scratch.sb3' : 'application/octet-stream'}));
       const link = document.createElement('a');
       link.href = lastUrl;
       link.download = name;
